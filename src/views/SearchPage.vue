@@ -8,7 +8,12 @@
           <div class="min-w-0 md:w-1/2">
             <h3 v-if="!isLoading" class="browse-section-title mb-4 border-l-4 border-blue-500 pl-2">歌手</h3>
             <div class="artists-container min-w-0">
-              <div v-if="isLoading"></div>
+              <div v-if="isLoading" class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                <div v-for="n in 3" :key="n" class="flex flex-col items-center p-2">
+                  <div class="search-skel w-full max-w-[7.5rem] aspect-square rounded-full" />
+                  <div class="search-skel mt-2 h-4 w-16 rounded" />
+                </div>
+              </div>
               <div v-else-if="searchResults.artists.length === 0" class="browse-muted py-4">
                 没有找到相关歌手
               </div>
@@ -16,13 +21,13 @@
                 <div
                   v-for="artist in searchResults.artists.slice(0, 6)"
                   :key="artist.id"
-                  class="flex min-w-0 flex-col items-center p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded cursor-pointer"
+                  class="search-tile flex min-w-0 flex-col items-center p-2 hover:bg-gray-100/80 dark:hover:bg-gray-700/70 rounded-xl cursor-pointer"
                   @click="goToArtist(artist.id)"
                 >
                   <img
                     :src="artist.picUrl || artist.img1v1Url || defaultAvatar"
                     :alt="artist.name"
-                    class="w-full max-w-[7.5rem] aspect-square rounded-full object-cover"
+                    class="w-full max-w-[7.5rem] aspect-square rounded-full object-cover shadow-sm"
                   >
                   <div class="mt-2 w-full min-w-0 text-center">
                     <div class="font-bold text-sm md:text-lg truncate">{{ artist.name }}</div>
@@ -36,7 +41,12 @@
           <div class="min-w-0 md:w-1/2">
             <h3 v-if="!isLoading" class="browse-section-title mb-4 border-l-4 border-green-500 pl-2">专辑</h3>
             <div class="albums-container min-w-0">
-              <div v-if="isLoading"></div>
+              <div v-if="isLoading" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+                <div v-for="n in 3" :key="n" class="p-2">
+                  <div class="search-skel w-full aspect-square rounded-lg" />
+                  <div class="search-skel mx-auto mt-2 h-4 w-3/4 rounded" />
+                </div>
+              </div>
               <div v-else-if="searchResults.albums.length === 0" class="browse-muted py-4">
                 没有找到相关专辑
               </div>
@@ -44,13 +54,13 @@
                 <div
                   v-for="album in searchResults.albums"
                   :key="album.id"
-                  class="min-w-0 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded cursor-pointer"
+                  class="search-tile min-w-0 p-2 hover:bg-gray-100/80 dark:hover:bg-gray-700/70 rounded-xl cursor-pointer"
                   @click="goToAlbum(album.id)"
                 >
                   <img
                     :src="album.picUrl || defaultAlbumCover"
                     :alt="album.name"
-                    class="w-full aspect-square object-cover rounded"
+                    class="w-full aspect-square object-cover rounded-lg shadow-sm"
                   >
                   <div class="mt-2 min-w-0 text-center">
                     <div class="font-bold text-sm md:text-lg truncate">{{ album.name }}</div>
@@ -271,4 +281,31 @@ onMounted(() => {
   min-height: 200px;
 }
 
+.search-tile {
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.search-tile:hover {
+  transform: translateY(-2px);
+}
+
+.search-skel {
+  background: linear-gradient(90deg, rgb(229 231 235 / 0.65) 25%, rgb(243 244 246 / 0.9) 50%, rgb(229 231 235 / 0.65) 75%);
+  background-size: 200% 100%;
+  animation: searchShimmer 1.35s infinite linear;
+}
+
+.dark .search-skel {
+  background: linear-gradient(90deg, rgb(55 65 81 / 0.55) 25%, rgb(75 85 99 / 0.75) 50%, rgb(55 65 81 / 0.55) 75%);
+  background-size: 200% 100%;
+}
+
+@keyframes searchShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
 </style>

@@ -116,7 +116,9 @@ func (d *musicDal) Search(ctx context.Context, artistIds []int64, tagTypes []int
 		})
 	}
 
-	conditions = append(d.Q().FullName(cdb.LIKE(keyword)).ToOptions())
+	if len(keyword) > 0 {
+		conditions = append(conditions, d.Q().FullName(cdb.LIKE(keyword)).ToOptions()...)
+	}
 
 	// 处理tag_type条件（需要连表查询）
 	if len(tagTypes) > 0 {
@@ -126,7 +128,13 @@ func (d *musicDal) Search(ctx context.Context, artistIds []int64, tagTypes []int
 		})
 	}
 
-	res, err := d.QuerySlice(ctx, pageInfo.PageNum(), pageInfo.LimitNum(), conditions...)
+	if len(conditions) == 0 {
+		conditions = append(conditions, func(db *gorm.DB) *gorm.DB {
+			return db.Where("1 = 1")
+		})
+	}
+
+	res, err := d.QuerySlice(ctx, pageInfo.OffsetNum(), pageInfo.LimitNum(), conditions...)
 	if err != nil {
 		logs.Error("musicDal, Search error = %v", err)
 		return nil, err

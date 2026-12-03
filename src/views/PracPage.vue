@@ -960,20 +960,30 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: rgb(107 114 128);
+  border: 1px solid rgb(229 231 235);
+  border-radius: 0.55rem;
+  background: rgb(249 250 251);
+  color: rgb(55 65 81);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .prac-cal-nav:hover {
-  background: rgb(243 244 246);
+  border-color: rgb(191 219 254);
+  background: rgb(239 246 255);
+  color: rgb(37 99 235);
+}
+
+.dark .prac-cal-nav {
+  border-color: rgb(75 85 99);
+  background: rgb(31 41 55);
+  color: rgb(209 213 219);
 }
 
 .dark .prac-cal-nav:hover {
+  border-color: rgb(59 130 246 / 0.6);
   background: rgb(55 65 81);
-  color: rgb(229 231 235);
+  color: rgb(243 244 246);
 }
 
 .prac-calendar__weekdays {

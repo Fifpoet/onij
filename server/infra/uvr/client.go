@@ -18,6 +18,7 @@ const (
 	separateRequestTimeout = 30 * time.Minute
 	downloadRequestTimeout = 10 * time.Minute
 	defaultRequestTimeout  = 30 * time.Second
+	healthRequestTimeout   = 3 * time.Second
 	whisperRequestTimeout  = 3 * time.Minute
 )
 
@@ -61,11 +62,11 @@ func NewClient() Client {
 }
 
 func (c *client) Health(ctx context.Context) ([]byte, error) {
-	return c.get(ctx, "/health", defaultRequestTimeout)
+	return c.get(ctx, "/health", healthRequestTimeout)
 }
 
 func (c *client) WhisperHealth(ctx context.Context) ([]byte, error) {
-	return c.get(ctx, "/api/v1/whisper/health", defaultRequestTimeout)
+	return c.get(ctx, "/api/v1/whisper/health", healthRequestTimeout)
 }
 
 func (c *client) WhisperTranscribe(ctx context.Context, filename string, file io.Reader, language string, vadFilter bool) ([]byte, error) {

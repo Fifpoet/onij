@@ -760,16 +760,19 @@ onMounted(() => {
   border-top-color: rgb(55 65 81);
 }
 .ai-composer__input {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
   resize: vertical;
   min-height: 4.5rem;
   padding: 0.65rem 0.75rem;
   border: 1px solid rgb(209 213 219);
-  border-radius: 0.5rem;
+  border-radius: 0.6rem;
   background: rgb(255 255 255);
   color: inherit;
   font: inherit;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .dark .ai-composer__input {
   border-color: rgb(75 85 99);
@@ -777,6 +780,7 @@ onMounted(() => {
 }
 .ai-composer__input:focus {
   border-color: rgb(59 130 246);
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 0.16);
 }
 .ai-composer__actions {
   display: flex;

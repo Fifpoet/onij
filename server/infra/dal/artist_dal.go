@@ -68,12 +68,17 @@ func (d *artistDal) GetByName(ctx context.Context, name string, keyword string, 
 		q = q.Name(cdb.LIKE(keyword))
 	}
 	opts := q.ToOptions()
+	if len(opts) == 0 {
+		opts = append(opts, func(db *gorm.DB) *gorm.DB {
+			return db.Where("1 = 1")
+		})
+	}
 	cnt, err := d.Count(ctx, opts...)
 	if err != nil {
 		logs.Error("artistDal, GetByName count error = %v", err)
 		return nil, 0, err
 	}
-	res, err := d.QuerySlice(ctx, page.PageNum(), page.LimitNum(), opts...)
+	res, err := d.QuerySlice(ctx, page.OffsetNum(), page.LimitNum(), opts...)
 	if err != nil {
 		logs.Error("artistDal, GetByName query error = %v", err)
 		return nil, 0, err

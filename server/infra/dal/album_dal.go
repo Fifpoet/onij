@@ -50,10 +50,10 @@ func (d *albumDal) GetByIds(ctx context.Context, id ...int64) ([]*model.Album, e
 func (d *albumDal) GetByNameAndArtistId(ctx context.Context, keyword, name string, artistIds []int64, page util.Page) ([]*model.Album, int32, error) {
 	q := d.Q()
 	if len(keyword) > 0 {
-		q = d.Q().Name(cdb.LIKE(keyword))
+		q = q.Name(cdb.LIKE(keyword))
 	}
 	if len(name) > 0 {
-		q = d.Q().Name(name)
+		q = q.Name(name)
 	}
 	opts := q.ToOptions()
 	if len(artistIds) > 0 {
@@ -62,6 +62,11 @@ func (d *albumDal) GetByNameAndArtistId(ctx context.Context, keyword, name strin
 		})
 		opts = append(opts, func(db *gorm.DB) *gorm.DB {
 			return db.Where(strings.Join(ors, " OR "))
+		})
+	}
+	if len(opts) == 0 {
+		opts = append(opts, func(db *gorm.DB) *gorm.DB {
+			return db.Where("1 = 1")
 		})
 	}
 	cnt, err := d.Count(ctx, opts...)

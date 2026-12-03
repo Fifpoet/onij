@@ -477,15 +477,23 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 1.1rem;
-  border: 1px solid rgb(229 231 235);
-  border-radius: 0.625rem;
-  background: rgb(255 255 255);
+  padding: 1rem 1.15rem;
+  border: 1px solid rgb(229 231 235 / 0.95);
+  border-radius: 0.8rem;
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 0.035);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.tran-card:hover {
+  border-color: rgb(191 219 254);
+  box-shadow: 0 8px 18px -10px rgb(15 23 42 / 0.12);
 }
 
 .dark .tran-card {
-  border-color: rgb(55 65 81);
-  background: rgb(31 41 55);
+  border-color: rgb(55 65 81 / 0.9);
+  background: rgb(31 41 55 / 0.88);
 }
 
 .tran-card--pinned {

@@ -182,6 +182,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { NInput, NSelect, NTabPane, NTabs } from 'naive-ui'
 import PageContent from '@/components/layout/PageContent.vue'
+import { getServerBaseUrl } from '@/util/http'
 import { playSourceDisplayOrigin, probePlaySource } from '@/api/netease/playSourceHealth'
 import { resolvePlaySourceOrigin, usePlaySourcesStore, type PlaySource, type PlaySourceKind } from '@/store/playSources'
 
@@ -207,36 +208,70 @@ type ProbeResult = {
   body?: string
 }
 
-/** 标签与卡片写死在前端；后续可在此追加 whisper 等 */
-const MONITOR_TABS: MonitorTab[] = [
-  {
-    id: 'onij.fun',
-    label: 'onij.fun',
-    cards: [
-      {
-        id: 'ping',
-        title: 'Ping',
-        url: 'https://onij.fun/go/ping',
-      },
-    ],
-  },
-  {
-    id: '172.26.250.1',
-    label: '172.26.250.1',
-    cards: [
-      {
-        id: 'uvr',
-        title: 'UVR',
-        url: 'http://172.26.250.1:5555/health',
-      },
-      {
-        id: 'whisper',
-        title: 'Whisper',
-        url: 'http://172.26.250.1:5555/api/v1/whisper/health',
-      },
-    ],
-  },
-]
+function buildMonitorTabs(): MonitorTab[] {
+  const tabs: MonitorTab[] = []
+  if (import.meta.env.DEV) {
+    const localBase = getServerBaseUrl()
+    tabs.push({
+      id: 'local-dev',
+      label: '本地开发',
+      cards: [
+        {
+          id: 'local-ping',
+          title: '本地 Go API',
+          url: `${localBase}/ping`,
+        },
+        {
+          id: 'local-uvr',
+          title: 'Go → UVR',
+          url: `${localBase}/uvr/health`,
+        },
+        {
+          id: 'local-whisper',
+          title: 'Go → Whisper',
+          url: `${localBase}/uvr/whisper/health`,
+        },
+        {
+          id: 'local-netease',
+          title: '网易云代理',
+          url: '/netease/search?keywords=onij&limit=1',
+        },
+      ],
+    })
+  }
+  tabs.push(
+    {
+      id: 'onij.fun',
+      label: 'onij.fun',
+      cards: [
+        {
+          id: 'ping',
+          title: 'Ping',
+          url: 'https://onij.fun/go/ping',
+        },
+      ],
+    },
+    {
+      id: '172.26.250.1',
+      label: '172.26.250.1',
+      cards: [
+        {
+          id: 'uvr',
+          title: 'UVR',
+          url: 'http://172.26.250.1:5555/health',
+        },
+        {
+          id: 'whisper',
+          title: 'Whisper',
+          url: 'http://172.26.250.1:5555/api/v1/whisper/health',
+        },
+      ],
+    },
+  )
+  return tabs
+}
+
+const MONITOR_TABS: MonitorTab[] = buildMonitorTabs()
 
 const PLAY_TAB = 'play-sources'
 const KIND_OPTIONS = [
@@ -473,9 +508,12 @@ onMounted(async () => {
 }
 .monitor-card__url {
   margin: 0.25rem 0 0;
-  font-size: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.4;
   color: rgb(107 114 128);
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 .monitor-card__badge {
   flex-shrink: 0;

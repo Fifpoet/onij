@@ -12,6 +12,7 @@ import (
 	"onij/util/boost/exp"
 	"onij/util/cdb"
 	"os"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -24,12 +25,16 @@ import (
 )
 
 func NewMysqlCli() *gorm.DB {
-	ip := os.Getenv("ip")
+	ip := strings.TrimSpace(os.Getenv("ip"))
 	mysqlPwd := os.Getenv("mypwd")
-	dsn := "root:%s@tcp(%s:3306)/footprint?charset=utf8mb4&charset=utf8mb4&parseTime=True&loc=Local"
+	addr := ip
+	if addr != "" && !strings.Contains(addr, ":") {
+		addr = addr + ":3306"
+	}
+	dsn := "root:%s@tcp(%s)/footprint?charset=utf8mb4&parseTime=True&loc=Local"
 	var err error
 	Db, err := gorm.Open(mysql.New(mysql.Config{
-		DSN:                       fmt.Sprintf(dsn, mysqlPwd, ip), // DSN data source name
+		DSN:                       fmt.Sprintf(dsn, mysqlPwd, addr), // DSN data source name
 		DefaultStringSize:         256,                            // string 类型字段的默认长度
 		DisableDatetimePrecision:  true,                           // 禁用 datetime 精度，MySQL 5.6 之前的数据库不支持
 		DontSupportRenameIndex:    true,                           // 重命名索引时采用删除并新建的方式，MySQL 5.7 之前的数据库和 MariaDB 不支持重命名索引

@@ -22,6 +22,9 @@ export default defineConfig((configEnv) => {
       viteCompression({ algorithm: 'gzip' }),
       visualizer({ open: false, gzipSize: true, brotliSize: true }),
     ],
+    optimizeDeps: {
+      entries: ['index.html'],
+    },
     server: {
       host: '0.0.0.0',
       port: 18968,

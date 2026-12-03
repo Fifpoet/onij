@@ -15,12 +15,22 @@ type Page struct {
 }
 
 func (p *Page) OffsetNum() int {
-	return (int(p.Page) - 1) * int(p.Limit)
+	page := int(p.Page)
+	if page <= 1 {
+		return 0
+	}
+	return (page - 1) * p.LimitNum()
 }
 func (p *Page) LimitNum() int {
+	if p.Limit <= 0 {
+		return 20
+	}
 	return int(p.Limit)
 }
 func (p *Page) PageNum() int {
+	if p.Page <= 0 {
+		return 1
+	}
 	return int(p.Page)
 }
 
