@@ -107,6 +107,29 @@ func TestPrefopStatus(t *testing.T) {
 	}
 }
 
+func TestBrowserFileURLAttnameSignedBeforeToken(t *testing.T) {
+	t.Setenv("QINIU_SK", "unit-test-sk-not-real")
+	t.Setenv("QINIU_PUBLIC_DOMAIN", "https://cloud.onij.fun")
+
+	raw := BrowserFileURL("cloud/live/concert.mp4", "容祖儿 live.mp4")
+	idxAtt := strings.Index(raw, "attname=")
+	idxE := strings.Index(raw, "&e=")
+	idxTok := strings.Index(raw, "&token=")
+	if idxAtt < 0 || idxE < 0 || idxTok < 0 || !(idxAtt < idxE && idxE < idxTok) {
+		t.Fatalf("attname must appear before e and token in signed URL: %q", raw)
+	}
+}
+
+func TestVideoPosterURL(t *testing.T) {
+	t.Setenv("QINIU_SK", "unit-test-sk-not-real")
+	t.Setenv("QINIU_PUBLIC_DOMAIN", "https://cloud.onij.fun")
+
+	raw := VideoPosterURL("cloud/live/concert.mp4")
+	if !strings.Contains(raw, "vframe/jpg/offset/2/w/480") || !strings.Contains(raw, "&token=") {
+		t.Fatalf("unexpected VideoPosterURL: %q", raw)
+	}
+}
+
 func assertSignedCloudURL(t *testing.T, name, raw, wantKey string) {
 	t.Helper()
 	u, err := url.Parse(raw)

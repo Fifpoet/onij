@@ -20,6 +20,26 @@ func PreviewFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
+	if string(c.Query("poster")) == "1" {
+		c.Response.Header.Set("Cache-Control", "public, max-age=86400")
+		if string(c.Query("proxy")) == "1" {
+			data, err := ser.FileLogic.PreviewPosterContent(ctx, fileId)
+			if err != nil {
+				c.String(consts.StatusNotFound, err.Error())
+				return
+			}
+			c.Data(consts.StatusOK, "image/jpeg", data)
+			return
+		}
+		redirectURL, err := ser.FileLogic.PreviewPosterRedirect(ctx, fileId)
+		if err != nil {
+			c.String(consts.StatusNotFound, err.Error())
+			return
+		}
+		c.Redirect(consts.StatusFound, []byte(redirectURL))
+		return
+	}
+
 	attname := ""
 	if string(c.Query("download")) == "1" {
 		attname = string(c.Query("filename"))

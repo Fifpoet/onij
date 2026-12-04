@@ -42,6 +42,7 @@ type PlayFileVideoReq struct {
 type PlayFileVideoResp struct {
 	Code       int32  `json:"code"`
 	Message    string `json:"message"`
+	Name       string `json:"name,omitempty"`
 	Mode       string `json:"mode"`
 	Url        string `json:"url,omitempty"`
 	Playlist   string `json:"playlist,omitempty"`

@@ -1,4 +1,5 @@
 import { FileType } from '@/api/types/enums'
+import { getServerBaseUrl } from '@/util/http'
 import { normalizeFileCdnUrl, resolveQiniuCdnUrl } from '@/util/qiniu'
 import {
   DocumentTextOutline,
@@ -92,10 +93,25 @@ export function isMp4Name(name: string): boolean {
   return getFileExtension(name) === 'mp4'
 }
 
+export function isPlayableVideoName(name: string): boolean {
+  const ext = getFileExtension(name)
+  return ext === 'mp4' || ext === 'webm' || ext === 'mov'
+}
+
+/** 视频封面缩略图：走后端 /file/preview?poster=1（七牛实时截帧，零额外存储成本） */
+export function fileVideoPosterSrc(file: { id: number; format?: FileType; name?: string }): string {
+  if (!file.id) return ''
+  if (file.format !== FileType.FT_Video && !isPlayableVideoName(file.name || '')) return ''
+  if (import.meta.env.DEV) {
+    return `/file/preview?file_id=${file.id}&poster=1&proxy=1`
+  }
+  return `${getServerBaseUrl()}/file/preview?file_id=${file.id}&poster=1`
+}
+
 /** 本地 dev：同源 /file/preview?proxy=1 经 Vite 代理 + 七牛 SDK 回源，不依赖 cloud.onij.fun DNS */
 export function fileImageSrc(file: { id: number; url: string; format?: FileType; name?: string }): string {
   if (!file.url || !file.id) return ''
-  if (file.format === FileType.FT_Video || isMp4Name(file.name || '')) return ''
+  if (file.format === FileType.FT_Video || isPlayableVideoName(file.name || '')) return ''
   if (import.meta.env.DEV) {
     return `/file/preview?file_id=${file.id}&proxy=1`
   }
@@ -103,9 +119,12 @@ export function fileImageSrc(file: { id: number; url: string; format?: FileType;
 }
 
 export function fileDownloadUrl(file: { id: number; name?: string; url: string }): string {
-  if (import.meta.env.DEV && file.id) {
+  if (file.id) {
     const name = file.name ? `&filename=${encodeURIComponent(file.name)}` : ''
-    return `/file/preview?file_id=${file.id}&download=1&proxy=1${name}`
+    if (import.meta.env.DEV) {
+      return `/file/preview?file_id=${file.id}&download=1&proxy=1${name}`
+    }
+    return `${getServerBaseUrl()}/file/preview?file_id=${file.id}&download=1${name}`
   }
   return normalizeFileCdnUrl(file.url)
 }

@@ -22,6 +22,7 @@ func NewPlayFileVideoParam(req *api.PlayFileVideoReq) *PlayFileVideoParam {
 }
 
 type PlayFileVideoResult struct {
+	Name       string
 	Mode       string
 	URL        string
 	Playlist   string
@@ -37,6 +38,7 @@ func (r *PlayFileVideoResult) Resp() *api.PlayFileVideoResp {
 	return &api.PlayFileVideoResp{
 		Code:       util.BaseCodeOK,
 		Message:    msg,
+		Name:       r.Name,
 		Mode:       r.Mode,
 		Url:        r.URL,
 		Playlist:   r.Playlist,

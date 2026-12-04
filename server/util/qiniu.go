@@ -169,16 +169,14 @@ func privateFileURL(key string, domain string, attname string) string {
 	if len(key) == 0 {
 		return ""
 	}
-	deadline := time.Now().Add(time.Hour).Unix()
-	url := storage.MakePrivateURL(getQiniuMac(), domain, key, deadline)
+	deadline := time.Now().Add(6 * time.Hour).Unix()
 	if attname == "" {
-		return url
+		return storage.MakePrivateURL(getQiniuMac(), domain, key, deadline)
 	}
-	sep := "?"
-	if strings.Contains(url, "?") {
-		sep = "&"
-	}
-	return url + sep + "attname=" + urlEncode(attname)
+	publicURL := storage.MakePublicURL(domain, key)
+	urlToSign := fmt.Sprintf("%s?attname=%s&e=%d", publicURL, urlEncode(attname), deadline)
+	token := getQiniuMac().Sign([]byte(urlToSign))
+	return urlToSign + "&token=" + token
 }
 
 func urlEncode(s string) string {
@@ -341,9 +339,12 @@ func getManager() *storage.BucketManager {
 	return bucketManager
 }
 
-// 获取上传token
+// 获取上传token（大文件分片上传有效期 6 小时）
 func GetUploadToken() string {
-	putPolicy := storage.PutPolicy{Scope: bk}
+	putPolicy := storage.PutPolicy{
+		Scope:   bk,
+		Expires: 6 * 3600,
+	}
 	upToken := putPolicy.UploadToken(getQiniuMac())
 	return upToken
 }
@@ -429,11 +430,33 @@ func HLSKey(storeKey string) string {
 	return hlsPrefix + storeKey + ".m3u8"
 }
 
+const videoPosterFop = "vframe/jpg/offset/2/w/480"
+
+// VideoPosterURL 签发视频封面截帧 URL（零存储成本，直接由七牛实时截帧并走 CDN 缓存）
+func VideoPosterURL(key string) string {
+	return privateFopURL(key, PublicDomain(), videoPosterFop)
+}
+
+// FetchVideoPoster 服务端拉取视频封面截帧（本地 dev proxy=1 使用）
+func FetchVideoPoster(key string) ([]byte, error) {
+	if len(key) == 0 {
+		return nil, fmt.Errorf("empty key")
+	}
+	data, _, err := signedObjectGET(key, nil, videoPosterFop)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, fmt.Errorf("empty poster")
+	}
+	return data, nil
+}
+
 func privateFopURL(key, domain, fop string) string {
 	if len(key) == 0 {
 		return ""
 	}
-	deadline := time.Now().Add(time.Hour).Unix()
+	deadline := time.Now().Add(6 * time.Hour).Unix()
 	publicURL := storage.MakePublicURL(domain, key)
 	urlToSign := fmt.Sprintf("%s?%s&e=%d", publicURL, fop, deadline)
 	token := getQiniuMac().Sign([]byte(urlToSign))

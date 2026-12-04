@@ -21,6 +21,8 @@ type FileLogic interface {
 	GetList(ctx context.Context, param *prm.GetFileListParam) (*prm.GetFileListResult, error)
 	PreviewRedirect(ctx context.Context, fileId int64, attname string) (string, error)
 	PreviewContent(ctx context.Context, fileId int64) (name string, data []byte, err error)
+	PreviewPosterRedirect(ctx context.Context, fileId int64) (string, error)
+	PreviewPosterContent(ctx context.Context, fileId int64) ([]byte, error)
 	Download(ctx context.Context, param *prm.DownloadFileParam) (*prm.DownloadFileResult, error)
 	Delete(ctx context.Context, param *prm.DeleteFileParam) (*prm.DeleteFileResult, error)
 }
@@ -113,6 +115,28 @@ func (l *fileLogic) PreviewContent(ctx context.Context, fileId int64) (string, [
 		return "", nil, err
 	}
 	return fi.Name, data, nil
+}
+
+func (l *fileLogic) PreviewPosterRedirect(ctx context.Context, fileId int64) (string, error) {
+	fis, err := l.FileDal.GetByIds(ctx, fileId)
+	if err != nil {
+		return "", err
+	}
+	if len(fis) == 0 || len(fis[0].StoreKey) == 0 {
+		return "", fmt.Errorf("file not found")
+	}
+	return util.VideoPosterURL(fis[0].StoreKey), nil
+}
+
+func (l *fileLogic) PreviewPosterContent(ctx context.Context, fileId int64) ([]byte, error) {
+	fis, err := l.FileDal.GetByIds(ctx, fileId)
+	if err != nil {
+		return nil, err
+	}
+	if len(fis) == 0 || len(fis[0].StoreKey) == 0 {
+		return nil, fmt.Errorf("file not found")
+	}
+	return util.FetchVideoPoster(fis[0].StoreKey)
 }
 
 func (l *fileLogic) Upload(ctx context.Context, param *prm.UploadFileParam) (*prm.UploadFileResult, error) {

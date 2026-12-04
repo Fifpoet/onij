@@ -36,27 +36,66 @@ function localFileFingerprint(file: File): string {
   return `local-${file.size}-${file.lastModified}-${file.name}`
 }
 
+export interface QiniuUploadDetail {
+  loaded: number
+  total: number
+  speedBps: number
+  resumedBlocks?: number
+  totalBlocks?: number
+}
+
+export type QiniuUploadProgress = (percent: number, detail?: QiniuUploadDetail) => void
+
+export interface QiniuUploadOptions {
+  signal?: AbortSignal
+}
+
 /** 直传七牛（FormData），不经过 qiniu-js，避免 HTTP 下 crypto.subtle.digest 报错 */
 function uploadViaFormData(
   file: File,
   token: string,
   key: string,
   uploadUrl: string,
-  onProgress?: (percent: number) => void,
+  onProgress?: QiniuUploadProgress,
+  signal?: AbortSignal,
 ): Promise<{ key: string; hash: string }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('上传已取消', 'AbortError'))
+      return
+    }
     const xhr = new XMLHttpRequest()
     const form = new FormData()
     form.append('file', file)
     form.append('token', token)
     form.append('key', key)
 
+    const startedAt = performance.now()
+    const onAbort = () => xhr.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+
+    const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort)
+    }
+
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return
-      onProgress?.(Math.min(100, Math.max(0, Math.round((e.loaded / e.total) * 100))))
+      const elapsedSec = Math.max(0.05, (performance.now() - startedAt) / 1000)
+      const pct = Math.min(100, Math.max(0, Math.round((e.loaded / e.total) * 100)))
+      onProgress?.(pct, {
+        loaded: e.loaded,
+        total: e.total,
+        speedBps: e.loaded / elapsedSec,
+      })
+    }
+
+    xhr.onabort = () => {
+      cleanup()
+      reject(new DOMException('上传已取消', 'AbortError'))
     }
 
     xhr.onload = () => {
+      cleanup()
       if (xhr.status < 200 || xhr.status >= 300) {
         reject(new Error(xhr.responseText?.trim() || `七牛上传失败 (${xhr.status})`))
         return
@@ -76,15 +115,68 @@ function uploadViaFormData(
       }
     }
 
-    xhr.onerror = () => reject(new Error('七牛上传网络错误'))
+    xhr.onerror = () => {
+      cleanup()
+      reject(new Error('七牛上传网络错误'))
+    }
     xhr.open('POST', uploadUrl)
     xhr.send(form)
   })
 }
 
-const RESUME_THRESHOLD = 32 * 1024 * 1024
+const RESUME_THRESHOLD = 16 * 1024 * 1024
 const BLOCK_SIZE = 4 * 1024 * 1024
 const BLOCK_CONCURRENCY = 4
+const BLOCK_MAX_RETRIES = 3
+const RESUME_CACHE_PREFIX = 'onij:qiniu-resume:v1:'
+const RESUME_CACHE_TTL_MS = 12 * 3600 * 1000
+
+interface ResumeCheckpoint {
+  key: string
+  ctxs: Array<string | null>
+  updatedAt: number
+}
+
+function resumeStorageKey(file: File, folderPath: string[]): string {
+  return `${RESUME_CACHE_PREFIX}${folderPath.join('/')}|${file.name}|${file.size}|${file.lastModified}`
+}
+
+function readCheckpoint(storageKey: string, blockCount: number): ResumeCheckpoint | null {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as ResumeCheckpoint
+    if (
+      !parsed ||
+      typeof parsed.key !== 'string' ||
+      !Array.isArray(parsed.ctxs) ||
+      parsed.ctxs.length !== blockCount ||
+      Date.now() - (parsed.updatedAt || 0) > RESUME_CACHE_TTL_MS
+    ) {
+      localStorage.removeItem(storageKey)
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function writeCheckpoint(storageKey: string, cp: ResumeCheckpoint): void {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(cp))
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+function clearCheckpoint(storageKey: string): void {
+  try {
+    localStorage.removeItem(storageKey)
+  } catch {
+    /* ignore */
+  }
+}
 
 function urlSafeBase64(str: string): string {
   const bytes = new TextEncoder().encode(str)
@@ -107,16 +199,30 @@ function xhrBinary(
   body: Blob,
   contentType: string,
   onBytes?: (loaded: number) => void,
+  signal?: AbortSignal,
 ): Promise<ResumeRet> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('上传已取消', 'AbortError'))
+      return
+    }
     const xhr = new XMLHttpRequest()
+    const onAbort = () => xhr.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
+
     xhr.open('POST', url)
     xhr.setRequestHeader('Authorization', `UpToken ${token}`)
     xhr.setRequestHeader('Content-Type', contentType)
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onBytes?.(e.loaded)
     }
+    xhr.onabort = () => {
+      cleanup()
+      reject(new DOMException('上传已取消', 'AbortError'))
+    }
     xhr.onload = () => {
+      cleanup()
       onBytes?.(body.size)
       if (xhr.status < 200 || xhr.status >= 300) {
         reject(new Error(xhr.responseText?.trim() || `七牛分片失败 (${xhr.status})`))
@@ -128,9 +234,47 @@ function xhrBinary(
         reject(new Error('七牛分片响应解析失败'))
       }
     }
-    xhr.onerror = () => reject(new Error('七牛分片网络错误'))
+    xhr.onerror = () => {
+      cleanup()
+      reject(new Error('七牛分片网络错误'))
+    }
     xhr.send(body)
   })
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw new DOMException('上传已取消', 'AbortError')
+  await new Promise<void>((resolve, reject) => {
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(t)
+      reject(new DOMException('上传已取消', 'AbortError'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+async function withBlockRetry<T>(
+  fn: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  let lastErr: unknown
+  for (let attempt = 0; attempt <= BLOCK_MAX_RETRIES; attempt++) {
+    if (signal?.aborted) throw new DOMException('上传已取消', 'AbortError')
+    try {
+      return await fn()
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err
+      lastErr = err
+      if (attempt < BLOCK_MAX_RETRIES) {
+        await sleepWithAbort(600 * Math.pow(2, attempt), signal)
+      }
+    }
+  }
+  throw lastErr
 }
 
 async function mapPool<T, R>(
@@ -152,56 +296,105 @@ async function mapPool<T, R>(
   return out
 }
 
-/** ≥32MB 按 4MB 块并行 mkblk，避免 1MB 串行把带宽打成几 MB/s */
+/** ≥16MB 按 4MB 块并行 mkblk，支持单块自动重试 + localStorage 断点续传 + 速度统计 + 取消 */
 async function uploadViaResume(
   file: File,
   token: string,
-  key: string,
+  defaultKey: string,
+  folderPath: string[],
   uploadUrl: string,
-  onProgress?: (percent: number) => void,
+  onProgress?: QiniuUploadProgress,
+  signal?: AbortSignal,
 ): Promise<{ key: string; hash: string }> {
   const host = normalizeUpHost(uploadUrl, uploadUrl)
   const blocks: Array<{ offset: number; size: number }> = []
   for (let offset = 0; offset < file.size; offset += BLOCK_SIZE) {
     blocks.push({ offset, size: Math.min(BLOCK_SIZE, file.size - offset) })
   }
-  const loaded = new Array(blocks.length).fill(0)
+
+  const cpKey = resumeStorageKey(file, folderPath)
+  const existing = readCheckpoint(cpKey, blocks.length)
+  const key = existing?.key || defaultKey
+  const ctxs: Array<string | null> = existing ? [...existing.ctxs] : new Array(blocks.length).fill(null)
+
+  const loaded = blocks.map((b, i) => (ctxs[i] ? b.size : 0))
+  const initialLoaded = loaded.reduce((a, b) => a + b, 0)
+  const resumedBlocks = ctxs.filter(Boolean).length
+  const startedAt = performance.now()
+
   const bump = () => {
     const sum = loaded.reduce((a, b) => a + b, 0)
-    onProgress?.(Math.min(99, Math.max(0, Math.round((sum / file.size) * 100))))
+    const elapsedSec = Math.max(0.05, (performance.now() - startedAt) / 1000)
+    const delta = Math.max(0, sum - initialLoaded)
+    onProgress?.(Math.min(99, Math.max(0, Math.round((sum / file.size) * 100))), {
+      loaded: sum,
+      total: file.size,
+      speedBps: delta / elapsedSec,
+      resumedBlocks,
+      totalBlocks: blocks.length,
+    })
   }
+  if (resumedBlocks > 0) bump()
 
-  const ctxs = await mapPool(blocks, BLOCK_CONCURRENCY, async (block, idx) => {
+  await mapPool(blocks, BLOCK_CONCURRENCY, async (block, idx) => {
+    if (ctxs[idx]) return ctxs[idx]!
     const blob = file.slice(block.offset, block.offset + block.size)
-    const ret = await xhrBinary(
-      `${host}/mkblk/${block.size}`,
-      token,
-      blob,
-      'application/octet-stream',
-      (n) => {
-        loaded[idx] = n
-        bump()
-      },
+    const ret = await withBlockRetry(
+      () =>
+        xhrBinary(
+          `${host}/mkblk/${block.size}`,
+          token,
+          blob,
+          'application/octet-stream',
+          (n) => {
+            loaded[idx] = n
+            bump()
+          },
+          signal,
+        ),
+      signal,
     )
     if (!ret.ctx) throw new Error('七牛分片缺少 ctx')
+    ctxs[idx] = ret.ctx
+    loaded[idx] = block.size
+    writeCheckpoint(cpKey, { key, ctxs, updatedAt: Date.now() })
+    bump()
     return ret.ctx
   })
 
   const mkfileUrl = `${host}/mkfile/${file.size}/key/${urlSafeBase64(key)}`
-  const done = await xhrBinary(mkfileUrl, token, new Blob([ctxs.join(',')]), 'text/plain')
-  onProgress?.(100)
+  let done: ResumeRet
+  try {
+    done = await withBlockRetry(
+      () => xhrBinary(mkfileUrl, token, new Blob([(ctxs as string[]).join(',')]), 'text/plain', undefined, signal),
+      signal,
+    )
+  } catch (err) {
+    // 若断点 ctx 已过期（701），清掉断点让下次重传
+    if (err instanceof Error && /701|invalid ctx|expired/i.test(err.message)) {
+      clearCheckpoint(cpKey)
+    }
+    throw err
+  }
+  clearCheckpoint(cpKey)
+  onProgress?.(100, {
+    loaded: file.size,
+    total: file.size,
+    speedBps: 0,
+    resumedBlocks,
+    totalBlocks: blocks.length,
+  })
   return {
     key: done.key || key,
     hash: done.hash || localFileFingerprint(file),
   }
 }
 
-export type QiniuUploadProgress = (percent: number) => void
-
 export async function uploadToQiniu(
   file: File,
   folderPath: string[] = [],
   onProgress?: QiniuUploadProgress,
+  options?: QiniuUploadOptions,
 ): Promise<{ key: string; hash: string; url: string }> {
   const { token, uploadUrl, publicBase } = await getUploadCredentials()
   const uniqueFileName = generateUniqueFileName(file.name)
@@ -210,8 +403,8 @@ export async function uploadToQiniu(
 
   const res =
     file.size >= RESUME_THRESHOLD
-      ? await uploadViaResume(file, token, key, uploadUrl, onProgress)
-      : await uploadViaFormData(file, token, key, uploadUrl, onProgress)
+      ? await uploadViaResume(file, token, key, folderPath, uploadUrl, onProgress, options?.signal)
+      : await uploadViaFormData(file, token, key, uploadUrl, onProgress, options?.signal)
   return {
     key: res.key,
     hash: res.hash,
@@ -319,13 +512,14 @@ export async function downloadFileBlob(url: string, filename: string) {
   URL.revokeObjectURL(objectUrl)
 }
 
-/** 七牛私有链接触发下载（中转站等仍走签名链） */
+/** 七牛私有链接触发下载：绝不在已带 token= 的签名链接后硬拼 attname（会破坏签名导致 401） */
 export function downloadByPrivateUrl(url: string, filename?: string) {
   if (!url) return
 
   let href = resolveQiniuCdnUrl(url)
   const name = filename?.trim()
-  if (name) {
+  const alreadySigned = /[?&]token=/.test(href)
+  if (name && !alreadySigned && !/[?&]attname=/.test(href) && !/\/file\/preview\b/.test(href)) {
     const sep = href.includes('?') ? '&' : '?'
     href = `${href}${sep}attname=${encodeURIComponent(name)}`
   }

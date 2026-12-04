@@ -1,5 +1,5 @@
 import { post } from '../util/http'
-import { normalizeFileCdnUrl } from '@/util/qiniuCdn'
+import { toDirectCdnUrl, toProxyCdnUrl } from '@/util/qiniuCdn'
 
 const PLAY_TIMEOUT_MS = 60000
 
@@ -8,9 +8,16 @@ export type VideoPlayMode = 'mp4' | 'hls' | 'processing' | 'unsupported'
 export type PlayFileVideoResp = {
   code: number
   message: string
+  name?: string
   mode: VideoPlayMode
   url?: string
   playlist?: string
+  /** 七牛直连 CDN 播放地址（优先满速） */
+  directUrl?: string
+  /** VPS /cdn 反代兜底地址（直连失败时自动切换） */
+  proxyUrl?: string
+  directPlaylist?: string
+  proxyPlaylist?: string
   duration_ms: number
 }
 
@@ -32,8 +39,8 @@ type MarkerOkResp = {
   message: string
 }
 
-function normalizePlaylist(text: string): string {
-  return text.replace(/https?:\/\/cloud\.onij\.fun\/[^\s"']+/gi, (u) => normalizeFileCdnUrl(u))
+function rewritePlaylistUrls(text: string, mapper: (u: string) => string): string {
+  return text.replace(/https?:\/\/(?:cloud\.onij\.fun|onij\.fun\/cdn)\/[^\s"']+/gi, mapper)
 }
 
 export const PlayFileVideo = async (fileId: number): Promise<PlayFileVideoResp> => {
@@ -42,8 +49,16 @@ export const PlayFileVideo = async (fileId: number): Promise<PlayFileVideoResp> 
     { file_id: fileId },
     { timeout: PLAY_TIMEOUT_MS },
   )) as PlayFileVideoResp
-  if (resp.url) resp.url = normalizeFileCdnUrl(resp.url)
-  if (resp.playlist) resp.playlist = normalizePlaylist(resp.playlist)
+  if (resp.url) {
+    resp.directUrl = toDirectCdnUrl(resp.url)
+    resp.proxyUrl = toProxyCdnUrl(resp.url)
+    resp.url = resp.directUrl
+  }
+  if (resp.playlist) {
+    resp.directPlaylist = rewritePlaylistUrls(resp.playlist, toDirectCdnUrl)
+    resp.proxyPlaylist = rewritePlaylistUrls(resp.playlist, toProxyCdnUrl)
+    resp.playlist = resp.directPlaylist
+  }
   return resp
 }
 

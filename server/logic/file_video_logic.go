@@ -49,10 +49,10 @@ func (l *fileVideoLogic) Play(ctx context.Context, param *prm.PlayFileVideoParam
 	}
 	fi := fis[0]
 	if fi.Format != int32(api.FileType_FT_Video) {
-		return &prm.PlayFileVideoResult{Mode: prm.VideoPlayModeUnsupported, Hint: "不是视频文件"}, nil
+		return &prm.PlayFileVideoResult{Name: fi.Name, Mode: prm.VideoPlayModeUnsupported, Hint: "不是视频文件"}, nil
 	}
-	if !isMp4Name(fi.Name) {
-		return &prm.PlayFileVideoResult{Mode: prm.VideoPlayModeUnsupported, Hint: "仅支持 MP4"}, nil
+	if !isPlayableVideoName(fi.Name) {
+		return &prm.PlayFileVideoResult{Name: fi.Name, Mode: prm.VideoPlayModeUnsupported, Hint: "仅支持 MP4 / WebM / MOV"}, nil
 	}
 	if len(fi.StoreKey) == 0 {
 		return nil, fmt.Errorf("empty store_key")
@@ -64,6 +64,15 @@ func (l *fileVideoLogic) Play(ctx context.Context, param *prm.PlayFileVideoParam
 		logs.Error("fileVideo Play avinfo: %v", avErr)
 	} else {
 		durationMs = info.DurationMs()
+	}
+
+	if strings.EqualFold(path.Ext(fi.Name), ".webm") {
+		return &prm.PlayFileVideoResult{
+			Name:       fi.Name,
+			Mode:       prm.VideoPlayModeMP4,
+			URL:        util.SignKeyURL(fi.StoreKey),
+			DurationMs: durationMs,
+		}, nil
 	}
 
 	if shouldUseHLS(durationMs, fi.Size) {
@@ -83,12 +92,14 @@ func (l *fileVideoLogic) playMP4(fi *model.File, durationMs int64) (*prm.PlayFil
 			logs.Error("fileVideo playMP4 pfop faststart: %v", pfErr)
 		}
 		return &prm.PlayFileVideoResult{
+			Name:       fi.Name,
 			Mode:       prm.VideoPlayModeProcessing,
 			DurationMs: durationMs,
-			Hint:       "正在处理以便拖动进度，请稍后重试",
+			Hint:       "正在优化视频索引以便流畅拖动进度，请稍后刷新",
 		}, nil
 	}
 	return &prm.PlayFileVideoResult{
+		Name:       fi.Name,
 		Mode:       prm.VideoPlayModeMP4,
 		URL:        util.SignKeyURL(fi.StoreKey),
 		DurationMs: durationMs,
@@ -98,7 +109,7 @@ func (l *fileVideoLogic) playMP4(fi *model.File, durationMs int64) (*prm.PlayFil
 func (l *fileVideoLogic) playHLS(ctx context.Context, fi *model.File, durationMs int64) (*prm.PlayFileVideoResult, error) {
 	m3u8Key := util.HLSKey(fi.StoreKey)
 	if util.ObjectExists(m3u8Key) {
-		return l.hlsReady(m3u8Key, durationMs)
+		return l.hlsReady(fi.Name, m3u8Key, durationMs)
 	}
 
 	pid := biz.ParseHlsPid(fi.Extra)
@@ -108,13 +119,14 @@ func (l *fileVideoLogic) playHLS(ctx context.Context, fi *model.File, durationMs
 			logs.Error("fileVideo playHLS prefop: %v", err)
 		} else if util.PrefopOK(st.Code) {
 			if util.ObjectExists(m3u8Key) {
-				return l.hlsReady(m3u8Key, durationMs)
+				return l.hlsReady(fi.Name, m3u8Key, durationMs)
 			}
 		} else if util.PrefopBusy(st.Code) {
 			return &prm.PlayFileVideoResult{
+				Name:       fi.Name,
 				Mode:       prm.VideoPlayModeProcessing,
 				DurationMs: durationMs,
-				Hint:       "切片处理中，请稍后重试",
+				Hint:       "长视频切片处理中，请稍后刷新",
 			}, nil
 		}
 	}
@@ -130,18 +142,20 @@ func (l *fileVideoLogic) playHLS(ctx context.Context, fi *model.File, durationMs
 		}
 	}
 	return &prm.PlayFileVideoResult{
+		Name:       fi.Name,
 		Mode:       prm.VideoPlayModeProcessing,
 		DurationMs: durationMs,
-		Hint:       "已提交切片，请稍后重试",
+		Hint:       "已提交长视频切片，请稍后刷新",
 	}, nil
 }
 
-func (l *fileVideoLogic) hlsReady(m3u8Key string, durationMs int64) (*prm.PlayFileVideoResult, error) {
+func (l *fileVideoLogic) hlsReady(name, m3u8Key string, durationMs int64) (*prm.PlayFileVideoResult, error) {
 	text, err := util.FetchM3U8Text(m3u8Key)
 	if err != nil {
 		return nil, err
 	}
 	return &prm.PlayFileVideoResult{
+		Name:       name,
 		Mode:       prm.VideoPlayModeHLS,
 		Playlist:   util.RewriteM3U8(text, m3u8Key),
 		DurationMs: durationMs,
@@ -217,4 +231,13 @@ func shouldUseHLS(durationMs, size int64) bool {
 
 func isMp4Name(name string) bool {
 	return strings.EqualFold(path.Ext(name), ".mp4")
+}
+
+func isPlayableVideoName(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".mp4", ".webm", ".mov":
+		return true
+	default:
+		return false
+	}
 }
