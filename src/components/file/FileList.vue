@@ -665,7 +665,7 @@ const handleZoom = (e: WheelEvent) => {
 
 .cloud-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -675,6 +675,12 @@ const handleZoom = (e: WheelEvent) => {
   background: rgb(255 255 255 / 0.88);
   backdrop-filter: blur(8px);
   box-shadow: 0 2px 10px rgb(15 23 42 / 0.035);
+}
+
+@media (max-width: 768px) {
+  .cloud-toolbar {
+    flex-wrap: wrap;
+  }
 }
 
 .dark .cloud-toolbar {
@@ -687,7 +693,7 @@ const handleZoom = (e: WheelEvent) => {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  flex: 1 1 14rem;
+  flex: 1 1 auto;
 }
 
 .cloud-crumbs {

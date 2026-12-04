@@ -638,7 +638,22 @@ function attachHls(src: string, startAtSec: number) {
       })
     })
     hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (!data?.fatal) return
+      if (!data) return
+      // 直连 CDN 遇 DNS/网络不可达（HTTP status 0），不苦等 4 轮退避重试，立刻切反代通道
+      const httpCode = data.response?.code ?? 0
+      if (
+        !usingProxy.value &&
+        data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+        httpCode === 0 &&
+        (data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR ||
+          data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT ||
+          data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+          data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR)
+      ) {
+        const cur = el.currentTime || startAtSec || 0
+        if (fallbackToProxyIfPossible(cur)) return
+      }
+      if (!data.fatal) return
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
         const cur = el.currentTime || startAtSec || 0
         if (fallbackToProxyIfPossible(cur)) return
