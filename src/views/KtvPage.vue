@@ -307,23 +307,6 @@ function onTogglePlay() {
   neteasePlayerControl.togglePlay()
 }
 
-function isSpaceBlockedTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
-  if (target.isContentEditable) return true
-  return false
-}
-
-function onPageKeydown(e: KeyboardEvent) {
-  if (e.code !== 'Space' && e.key !== ' ') return
-  if (e.repeat) return
-  if (isSpaceBlockedTarget(e.target)) return
-  e.preventDefault()
-  if (!canTogglePlay.value || instPending.value) return
-  onTogglePlay()
-}
-
 function onVolumeChange(v: number | number[]) {
   playQueue.setVolume(Math.round(Array.isArray(v) ? v[0] : v))
 }
@@ -346,7 +329,6 @@ onMounted(() => {
   ktv.enterKtv()
   prefetchKtvAssets()
   document.addEventListener('fullscreenchange', onFullscreenChange)
-  document.addEventListener('keydown', onPageKeydown)
 })
 
 watch(
@@ -365,7 +347,6 @@ watch(instPending, (pending) => {
 onBeforeUnmount(() => {
   ktv.leaveKtv()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
-  document.removeEventListener('keydown', onPageKeydown)
   if (document.fullscreenElement === pageRef.value) {
     void document.exitFullscreen?.()
   }

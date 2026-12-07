@@ -677,6 +677,28 @@ func RewriteM3U8(playlist, m3u8Key string) string {
 	return strings.Join(lines, "\n")
 }
 
+// M3U8DurationMs 从 m3u8 清单的 #EXTINF 累加总时长（毫秒），避免每次点播都外部请求 avinfo
+func M3U8DurationMs(playlist string) int64 {
+	var totalSec float64
+	for _, raw := range strings.Split(strings.ReplaceAll(playlist, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		if !strings.HasPrefix(line, "#EXTINF:") {
+			continue
+		}
+		val := strings.TrimPrefix(line, "#EXTINF:")
+		if idx := strings.IndexByte(val, ','); idx >= 0 {
+			val = val[:idx]
+		}
+		if sec, err := strconv.ParseFloat(strings.TrimSpace(val), 64); err == nil && sec > 0 {
+			totalSec += sec
+		}
+	}
+	if totalSec <= 0 {
+		return 0
+	}
+	return int64(totalSec * 1000)
+}
+
 // FetchM3U8Text 拉 m3u8 清单文本
 func FetchM3U8Text(m3u8Key string) (string, error) {
 	data, err := FetchObject(m3u8Key)

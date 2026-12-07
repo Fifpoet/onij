@@ -58,21 +58,36 @@ func (l *fileVideoLogic) Play(ctx context.Context, param *prm.PlayFileVideoParam
 		return nil, fmt.Errorf("empty store_key")
 	}
 
-	var durationMs int64
-	info, avErr := util.Avinfo(fi.StoreKey)
-	if avErr != nil {
-		logs.Error("fileVideo Play avinfo: %v", avErr)
-	} else {
-		durationMs = info.DurationMs()
-	}
-
 	if strings.EqualFold(path.Ext(fi.Name), ".webm") {
+		var durationMs int64
+		if info, avErr := util.Avinfo(fi.StoreKey); avErr != nil {
+			logs.Error("fileVideo Play avinfo: %v", avErr)
+		} else {
+			durationMs = info.DurationMs()
+		}
 		return &prm.PlayFileVideoResult{
 			Name:       fi.Name,
 			Mode:       prm.VideoPlayModeMP4,
 			URL:        util.SignKeyURL(fi.StoreKey),
 			DurationMs: durationMs,
 		}, nil
+	}
+
+	// 已有 HLS 切片时直接返回并从 #EXTINF 算总时长，跳过外部 avinfo 请求（提速且不依赖 cloud.onij.fun 解析）
+	m3u8Key := util.HLSKey(fi.StoreKey)
+	if util.ObjectExists(m3u8Key) {
+		return l.hlsReady(fi.Name, m3u8Key, 0)
+	}
+	if fi.Size > videoLongSizeBytes {
+		return l.playHLS(ctx, fi, 0)
+	}
+
+	var durationMs int64
+	info, avErr := util.Avinfo(fi.StoreKey)
+	if avErr != nil {
+		logs.Error("fileVideo Play avinfo: %v", avErr)
+	} else {
+		durationMs = info.DurationMs()
 	}
 
 	if shouldUseHLS(durationMs, fi.Size) {
@@ -153,6 +168,9 @@ func (l *fileVideoLogic) hlsReady(name, m3u8Key string, durationMs int64) (*prm.
 	text, err := util.FetchM3U8Text(m3u8Key)
 	if err != nil {
 		return nil, err
+	}
+	if durationMs <= 0 {
+		durationMs = util.M3U8DurationMs(text)
 	}
 	return &prm.PlayFileVideoResult{
 		Name:       name,

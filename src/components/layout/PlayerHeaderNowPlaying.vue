@@ -41,6 +41,7 @@
     </p>
 
     <RouterLink
+      v-if="navToolsVisible"
       to="/ktv"
       class="header-player-btn flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 shadow-none no-underline"
       aria-label="KTV 模式"
@@ -72,6 +73,7 @@ import { ListOutline, MicOutline } from '@vicons/ionicons5'
 import { usePlayQueueStore } from '@/store/playQueue'
 import { useLyricsPanelStore } from '@/store/lyricsPanel'
 import { useMobileLyricsSheetStore } from '@/store/mobileLyricsSheet'
+import { useNavToolsVisible } from '@/composables/useNavToolsUnlock'
 
 const defaultAlbumCover =
   'https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg'
@@ -79,6 +81,7 @@ const defaultAlbumCover =
 const router = useRouter()
 const route = useRoute()
 const playQueue = usePlayQueueStore()
+const { navToolsVisible } = useNavToolsVisible()
 
 const isKtvRoute = computed(() => route.path === '/ktv')
 const lyricsPanel = useLyricsPanelStore()

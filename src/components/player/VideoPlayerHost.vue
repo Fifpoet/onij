@@ -578,7 +578,7 @@ function fallbackToProxyIfPossible(preserveTimeSec: number): boolean {
   if (usingProxy.value || !canSwitchRoute.value || !lastPlayResp) return false
   usingProxy.value = true
   markCdnProxyFallback(true)
-  showOsd('CDN 直连不可达，已切换反代')
+  showOsd('CDN 域名解析失败，已切反代（较慢）')
   void mountFromResp(lastPlayResp, loadToken, preserveTimeSec)
   return true
 }
@@ -622,7 +622,8 @@ function attachHls(src: string, startAtSec: number) {
       maxBufferLength: 30,
       maxMaxBufferLength: 90,
       backBufferLength: 30,
-      fragLoadingMaxRetry: 4,
+      fragLoadingTimeOut: 45000,
+      fragLoadingMaxRetry: 6,
       manifestLoadingMaxRetry: 3,
       levelLoadingMaxRetry: 3,
     })

@@ -15,8 +15,8 @@
             AI
           </RouterLink>
           <SiteNavTools v-if="navToolsVisible" />
-          <PresenceNickname />
-          <PresenceDesktopPanel />
+          <PresenceNickname v-if="navToolsVisible" />
+          <PresenceDesktopPanel v-if="navToolsVisible" />
           <HeaderSearch />
         </div>
       </div>

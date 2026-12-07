@@ -130,6 +130,14 @@ func TestVideoPosterURL(t *testing.T) {
 	}
 }
 
+func TestM3U8DurationMs(t *testing.T) {
+	playlist := "#EXTM3U\n#EXTINF:10.143367,\nseg0.ts\n#EXTINF:10.009933,\nseg1.ts\n#EXT-X-ENDLIST\n"
+	got := M3U8DurationMs(playlist)
+	if got != 20153 {
+		t.Fatalf("M3U8DurationMs = %d, want 20153", got)
+	}
+}
+
 func assertSignedCloudURL(t *testing.T, name, raw, wantKey string) {
 	t.Helper()
 	u, err := url.Parse(raw)

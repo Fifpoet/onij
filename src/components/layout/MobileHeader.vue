@@ -8,8 +8,8 @@
           <PlayerHeaderControls />
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <PresenceNickname />
-          <PresenceFriendsBtn @click="openPresenceOverlay" />
+          <PresenceNickname v-if="navToolsVisible" />
+          <PresenceFriendsBtn v-if="navToolsVisible" @click="openPresenceOverlay" />
           <button type="button" class="mobile-header-icon-btn" aria-label="搜索" @click="openSearchOverlay">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7" /><path d="M20 20L17 17" />
@@ -127,7 +127,10 @@ function toggleMenu() {
 }
 
 watch(navToolsVisible, (visible) => {
-  if (!visible) isMenuOpen.value = false
+  if (!visible) {
+    isMenuOpen.value = false
+    isPresenceOverlayOpen.value = false
+  }
 })
 
 watch([isSearchOverlayOpen, isPresenceOverlayOpen], ([searchOpen, presenceOpen]) => {

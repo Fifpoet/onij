@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import PageHeader from './components/layout/PageHeader.vue'
 import { useOnijNavToggle } from '@/composables/useNavToolsUnlock'
+import { useGlobalPlaybackShortcut } from '@/composables/useGlobalPlaybackShortcut'
 import {NMessageProvider} from "naive-ui"
 import NeteaseAudioHost from '@/components/player/NeteaseAudioHost.vue'
 import VideoPlayerHost from '@/components/player/VideoPlayerHost.vue'
@@ -19,6 +20,7 @@ const showMobilePlayerBar = computed(() => route.path !== '/ktv')
 const showIcp = computed(() => route.path !== '/ktv')
 const videoPlayer = useVideoPlayerStore()
 const { navToolsVisible } = useOnijNavToggle()
+useGlobalPlaybackShortcut()
 usePresenceStore().startHeartbeat()
 usePlaySourcesStore().loadFromServer()
 </script>
