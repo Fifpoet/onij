@@ -23,9 +23,11 @@ import {
   prefetchInstrumental,
 } from '@/player/instrumentalCache'
 import { neteasePlayerControl } from '@/player/neteasePlayerControl'
+import { useMediaSession } from '@/composables/useMediaSession'
 
 const message = useMessage()
 const playQueue = usePlayQueueStore()
+useMediaSession()
 const ktv = useKtvStore()
 const { active: ktvActive, accompanimentOn } = storeToRefs(ktv)
 const origRef = ref<HTMLAudioElement | null>(null)
@@ -397,21 +399,39 @@ watch(
   },
 )
 
+function playActive() {
+  const el = activeEl()
+  if (!el || !playQueue.nowPlaying) return
+  if (!el.paused) return
+  if (ktvActive.value) {
+    const st = getInstrumentalStatus(playQueue.nowPlaying.id)
+    if (st === 'idle' || st === 'loading') return
+  }
+  el.play().catch((err: unknown) => {
+    if (isBenignPlayRejection(err)) return
+    message.error('播放失败')
+  })
+}
+
 function togglePlay() {
   const el = activeEl()
   if (!el || !playQueue.nowPlaying) return
   if (el.paused) {
-    if (ktvActive.value) {
-      const st = getInstrumentalStatus(playQueue.nowPlaying.id)
-      if (st === 'idle' || st === 'loading') return
-    }
-    el.play().catch((err: unknown) => {
-      if (isBenignPlayRejection(err)) return
-      message.error('播放失败')
-    })
+    playActive()
   } else {
     el.pause()
   }
+}
+
+function seekToSec(sec: number) {
+  const el = activeEl()
+  if (!el || !Number.isFinite(sec)) return
+  const d = el.duration
+  if (!Number.isFinite(d) || d <= 0) return
+  const t = Math.min(d, Math.max(0, sec))
+  el.currentTime = t
+  syncInactiveToActive()
+  playQueue.setPlaybackProgress(t, d)
 }
 
 function seekToPercent(percent: number) {
@@ -420,9 +440,7 @@ function seekToPercent(percent: number) {
   const d = el.duration
   if (!Number.isFinite(d) || d <= 0) return
   const p = Math.min(100, Math.max(0, percent))
-  const t = (p / 100) * d
-  el.currentTime = t
-  syncInactiveToActive()
+  seekToSec((p / 100) * d)
 }
 
 function bindAudioListeners() {
@@ -447,6 +465,8 @@ onMounted(() => {
   bindAudioListeners()
   neteasePlayerControl.bindTogglePlay(togglePlay)
   neteasePlayerControl.bindSeekPercent(seekToPercent)
+  neteasePlayerControl.bindSeekSec(seekToSec)
+  neteasePlayerControl.bindPlay(playActive)
   neteasePlayerControl.bindPause(() => {
     activeEl()?.pause()
   })
@@ -456,6 +476,8 @@ onBeforeUnmount(() => {
   unbindAudioListeners()
   neteasePlayerControl.bindTogglePlay(() => {})
   neteasePlayerControl.bindSeekPercent(() => {})
+  neteasePlayerControl.bindSeekSec(() => {})
+  neteasePlayerControl.bindPlay(() => {})
   neteasePlayerControl.bindPause(() => {})
 })
 </script>

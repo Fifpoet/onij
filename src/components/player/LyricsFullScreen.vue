@@ -56,7 +56,7 @@
             class="flex w-full shrink-0 flex-col items-center justify-center py-1 md:flex md:w-[min(100%,46%)] md:max-w-[min(520px,46vw)] md:min-h-0 md:items-center md:justify-center md:py-2"
           >
             <div
-              class="lyrics-left-cluster flex w-[min(100%,380px)] flex-col items-center gap-2 sm:w-[min(100%,420px)] md:w-[min(100%,480px)] md:gap-3"
+              class="lyrics-left-cluster flex w-[min(100%,380px,46vh)] flex-col items-center gap-2 sm:w-[min(100%,420px,48vh)] md:w-[min(100%,460px,50vh)] md:gap-3"
             >
               <img
                 :src="coverSrc"
@@ -137,8 +137,7 @@ import { NButton, NIcon } from 'naive-ui'
 import { ExpandOutline, ExitOutline, ChevronDownOutline } from '@vicons/ionicons5'
 import { useLyricsPanelStore } from '@/store/lyricsPanel'
 import { usePlayQueueStore } from '@/store/playQueue'
-import { fetchLyricRaw } from '@/api/netease/lyric'
-import { parseLrc, activeLrcIndex, type LrcLine } from '@/util/lrc'
+import { usePlayerLyrics } from '@/composables/usePlayerLyrics'
 import PlayTransportStrip from '@/components/player/PlayTransportStrip.vue'
 import MusicMvButton from '@/components/music/MusicMvButton.vue'
 import { useMusicMv } from '@/composables/useMusicMv'
@@ -151,11 +150,10 @@ const LYRIC_IDLE_MS = 10_000
 
 const panel = useLyricsPanelStore()
 const playQueue = usePlayQueueStore()
+const { lines, lyricError, activeIdx } = usePlayerLyrics()
 
 const rootRef = ref<HTMLElement | null>(null)
 const lyricScrollRef = ref<HTMLElement | null>(null)
-const lines = ref<LrcLine[]>([])
-const lyricError = ref('')
 const isFullscreen = ref(false)
 
 const followLyrics = ref(true)
@@ -181,8 +179,6 @@ const artistEntries = computed(() => {
     s.display_artists && s.display_artists.length > 0 ? s.display_artists : s.artists
   return list ?? []
 })
-
-const activeIdx = computed(() => activeLrcIndex(lines.value, playQueue.playbackCurrentSec))
 
 function clearIdleSnap() {
   if (idleSnapTimer) {
@@ -213,24 +209,6 @@ function scrollActiveLineIntoView(smooth: boolean) {
   el?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' })
 }
 
-async function loadLyrics() {
-  const id = playQueue.nowPlaying?.id
-  if (!id) {
-    lines.value = []
-    lyricError.value = ''
-    return
-  }
-  lyricError.value = ''
-  try {
-    const raw = await fetchLyricRaw(id)
-    lines.value = parseLrc(raw)
-    if (!lines.value.length) lyricError.value = '暂无歌词'
-  } catch {
-    lyricError.value = '歌词加载失败'
-    lines.value = []
-  }
-}
-
 function onFullscreenChange() {
   isFullscreen.value = !!document.fullscreenElement
 }
@@ -258,9 +236,7 @@ watch(
     if (v) {
       followLyrics.value = true
       clearIdleSnap()
-      void loadLyrics().then(() => {
-        nextTick(() => scrollActiveLineIntoView(false))
-      })
+      void nextTick(() => scrollActiveLineIntoView(false))
     } else {
       clearIdleSnap()
     }
@@ -268,14 +244,10 @@ watch(
 )
 
 watch(
-  () => playQueue.nowPlaying?.id,
+  () => [playQueue.nowPlaying?.id, lines.value.length] as const,
   () => {
-    if (panel.visible) {
-      void loadLyrics().then(() => {
-        nextTick(() => {
-          if (followLyrics.value) scrollActiveLineIntoView(false)
-        })
-      })
+    if (panel.visible && followLyrics.value) {
+      void nextTick(() => scrollActiveLineIntoView(false))
     }
   },
 )

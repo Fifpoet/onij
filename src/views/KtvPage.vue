@@ -82,6 +82,15 @@
           >
             <n-icon :component="isFullscreen ? ContractOutline : ExpandOutline" :size="22" />
           </button>
+          <button
+            type="button"
+            class="ktv-dock-btn ktv-dock-btn--icon"
+            :disabled="!playQueue.hasPrevious"
+            aria-label="上一曲"
+            @click="playQueue.skipToPrevious()"
+          >
+            <n-icon :component="PlaySkipBackOutline" :size="24" />
+          </button>
           <n-tooltip :disabled="!instPending">
             <template #trigger>
               <span class="ktv-dock-play-wrap">
@@ -135,6 +144,7 @@ import {
   ExpandOutline,
   PauseCircleOutline,
   PlayCircleOutline,
+  PlaySkipBackOutline,
   PlaySkipForwardOutline,
   VolumeHighOutline,
   VolumeLowOutline,

@@ -27,8 +27,17 @@
           <div
             v-if="showControls"
             key="controls"
-            class="flex h-full items-center justify-center gap-5"
+            class="flex h-full items-center justify-center gap-4"
           >
+            <button
+              type="button"
+              class="mobile-tap border-0 bg-transparent p-0"
+              :disabled="!playQueue.hasPrevious"
+              aria-label="上一曲"
+              @click.stop="playQueue.skipToPrevious()"
+            >
+              <n-icon :component="PlaySkipBackOutline" :size="24" :color="theme.controlFg" />
+            </button>
             <button
               type="button"
               class="mobile-tap border-0 bg-transparent p-0"
@@ -88,6 +97,7 @@ import { NIcon } from 'naive-ui'
 import {
   PlayCircleOutline,
   PauseCircleOutline,
+  PlaySkipBackOutline,
   PlaySkipForwardOutline,
   ChevronUpOutline,
   ListOutline,

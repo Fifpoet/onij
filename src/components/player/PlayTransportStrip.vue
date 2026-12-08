@@ -61,6 +61,23 @@
         <template #trigger>
           <n-button
             text
+            circle
+            size="medium"
+            :focusable="false"
+            :disabled="!playQueue.hasPrevious"
+            aria-label="上一曲"
+            @click="playQueue.skipToPrevious()"
+          >
+            <n-icon :component="PlaySkipBackOutline" :size="22" />
+          </n-button>
+        </template>
+        上一曲
+      </n-tooltip>
+
+      <n-tooltip trigger="hover">
+        <template #trigger>
+          <n-button
+            text
             type="primary"
             circle
             size="large"
@@ -125,6 +142,7 @@ import {
   PauseCircleOutline,
   ListOutline,
   ShuffleOutline,
+  PlaySkipBackOutline,
   PlaySkipForwardOutline,
   VolumeHighOutline,
   VolumeMediumOutline,

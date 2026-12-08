@@ -4,10 +4,13 @@ import type { ViewMusicListItem } from '@/api/view/music'
 
 export type PlayQueueMode = 'sequential' | 'shuffle'
 
+const HISTORY_LIMIT = 50
+
 export const usePlayQueueStore = defineStore(
   'playQueue',
   () => {
     const queue = ref<ViewMusicListItem[]>([])
+    const history = ref<ViewMusicListItem[]>([])
     const nowPlaying = ref<ViewMusicListItem | null>(null)
     const playMode = ref<PlayQueueMode>('sequential')
     const isPlaying = ref(false)
@@ -24,6 +27,17 @@ export const usePlayQueueStore = defineStore(
 
     const queueLength = computed(() => queue.value.length)
     const hasCurrent = computed(() => nowPlaying.value !== null)
+    const hasPrevious = computed(() => history.value.length > 0)
+
+    function pushHistory(song: ViewMusicListItem | null | undefined) {
+      if (!song) return
+      const last = history.value[history.value.length - 1]
+      if (last?.id === song.id) return
+      history.value.push(cloneSong(song))
+      if (history.value.length > HISTORY_LIMIT) {
+        history.value.splice(0, history.value.length - HISTORY_LIMIT)
+      }
+    }
 
     function isInQueueOrPlaying(id: number): boolean {
       if (nowPlaying.value?.id === id) return true
@@ -71,9 +85,10 @@ export const usePlayQueueStore = defineStore(
       if (next) nowPlaying.value = next
     }
 
-    /** 当前曲自然播放结束：已在播的算「播完」，再取下一段 */
+    /** 当前曲自然播放结束：已在播的压入历史栈，再取下一首 */
     function advanceAfterEnded() {
       pendingSeekSec.value = null
+      pushHistory(nowPlaying.value)
       nowPlaying.value = null
       isPlaying.value = false
       const next = takeNextFromQueue()
@@ -82,9 +97,10 @@ export const usePlayQueueStore = defineStore(
       }
     }
 
-    /** 手动下一曲：从队列取下一首并切歌；队列为空则停止在播 */
+    /** 手动下一曲：当前曲压入历史栈，从队列取下一首并切歌；队列为空则停止在播 */
     function skipToNext() {
       pendingSeekSec.value = null
+      pushHistory(nowPlaying.value)
       const next = takeNextFromQueue()
       if (next) {
         nowPlaying.value = next
@@ -94,6 +110,22 @@ export const usePlayQueueStore = defineStore(
         isPlaying.value = false
         resetPlaybackProgress()
       }
+    }
+
+    /** 上一曲：从历史栈弹出上一首播放，并将当前在播曲目插回队首以便再切回 */
+    function skipToPrevious(): boolean {
+      if (history.value.length === 0) return false
+      const prev = history.value.pop()!
+      const cur = nowPlaying.value
+      pendingSeekSec.value = null
+      removeFromQueue(prev.id)
+      if (cur && cur.id !== prev.id) {
+        removeFromQueue(cur.id)
+        queue.value.unshift(cloneSong(cur))
+      }
+      nowPlaying.value = prev
+      resetPlaybackProgress()
+      return true
     }
 
     function setPlaying(playing: boolean) {
@@ -185,7 +217,7 @@ export const usePlayQueueStore = defineStore(
       }
     }
 
-    /** 按网易云歌曲 id 更新队列与在播项的 mv_url */
+    /** 按网易云歌曲 id 更新队列、历史栈与在播项的 mv_url */
     function patchMvUrl(thirdId: number, mvUrl: string) {
       const url = mvUrl.trim()
       if (nowPlaying.value?.id === thirdId) {
@@ -197,10 +229,13 @@ export const usePlayQueueStore = defineStore(
       queue.value = queue.value.map((s) =>
         s.id === thirdId ? { ...s, mv_url: url || undefined } : s,
       )
+      history.value = history.value.map((s) =>
+        s.id === thirdId ? { ...s, mv_url: url || undefined } : s,
+      )
     }
 
     /**
-     * 插队立即播放：目标曲从队列移除并设为在播。
+     * 插队立即播放：目标曲从队列移除并设为在播，原在播记入历史栈。
      * requeuePrevious 为 true 时，当前在播（若有且不同曲）插回队首。
      */
     function playNow(song: ViewMusicListItem, options?: { requeuePrevious?: boolean }) {
@@ -211,8 +246,11 @@ export const usePlayQueueStore = defineStore(
 
       removeFromQueue(incoming.id)
 
-      if (requeuePrevious && prev && prev.id !== incoming.id) {
-        queue.value.unshift(cloneSong(prev))
+      if (prev && prev.id !== incoming.id) {
+        pushHistory(prev)
+        if (requeuePrevious) {
+          queue.value.unshift(cloneSong(prev))
+        }
       }
 
       nowPlaying.value = incoming
@@ -221,6 +259,7 @@ export const usePlayQueueStore = defineStore(
 
     return {
       queue,
+      history,
       nowPlaying,
       playMode,
       isPlaying,
@@ -231,6 +270,7 @@ export const usePlayQueueStore = defineStore(
       pendingSeekSec,
       queueLength,
       hasCurrent,
+      hasPrevious,
       isInQueueOrPlaying,
       enqueue,
       enqueueMany,
@@ -249,6 +289,7 @@ export const usePlayQueueStore = defineStore(
       clearQueue,
       playNow,
       skipToNext,
+      skipToPrevious,
       patchMvUrl,
       clearPendingSeek,
       consumePendingSeek,
@@ -257,7 +298,7 @@ export const usePlayQueueStore = defineStore(
   },
   {
     persist: {
-      paths: ['queue', 'nowPlaying', 'playMode', 'volume'],
+      paths: ['queue', 'history', 'nowPlaying', 'playMode', 'volume'],
     },
   },
 )

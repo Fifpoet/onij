@@ -7,8 +7,13 @@ const lines = ref<LrcLine[]>([])
 const lyricError = ref('')
 const loading = ref(false)
 let loadToken = 0
+let loadedSongId: number | undefined
 
-async function loadLyricsForSong(songId: number | undefined) {
+async function loadLyricsForSong(songId: number | undefined, force = false) {
+  if (!force && songId !== undefined && songId === loadedSongId && (loading.value || lines.value.length > 0 || lyricError.value !== '')) {
+    return
+  }
+  loadedSongId = songId
   const token = ++loadToken
   if (!songId) {
     lines.value = []
@@ -17,6 +22,7 @@ async function loadLyricsForSong(songId: number | undefined) {
     return
   }
   loading.value = true
+  lines.value = []
   lyricError.value = ''
   try {
     const raw = await fetchLyricRaw(songId)
@@ -32,11 +38,19 @@ async function loadLyricsForSong(songId: number | undefined) {
   }
 }
 
-/** 顶栏底栏 / 手机歌词页共用歌词数据 */
+/** 顶栏底栏 / 手机歌词页 / MediaSession 共用歌词数据 */
 export function usePlayerLyrics() {
   const playQueue = usePlayQueueStore()
 
   const activeIdx = computed(() => activeLrcIndex(lines.value, playQueue.playbackCurrentSec))
+
+  /** 当前有效歌词句（无歌词 / 加载中 / 前奏期间返回空串，适合锁屏与系统媒体中心） */
+  const activeLyricLine = computed(() => {
+    if (!playQueue.nowPlaying || loading.value || lyricError.value) return ''
+    const idx = activeIdx.value
+    if (idx < 0) return ''
+    return lines.value[idx]?.text?.trim() ?? ''
+  })
 
   const currentLineText = computed(() => {
     const song = playQueue.nowPlaying
@@ -62,7 +76,8 @@ export function usePlayerLyrics() {
     lyricError,
     loading,
     activeIdx,
+    activeLyricLine,
     currentLineText,
-    reloadLyrics: () => loadLyricsForSong(playQueue.nowPlaying?.id),
+    reloadLyrics: () => loadLyricsForSong(playQueue.nowPlaying?.id, true),
   }
 }
