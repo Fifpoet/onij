@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 import { usePlayQueueStore } from '@/store/playQueue'
 import { useVideoPlayerStore } from '@/store/videoPlayer'
 import { usePlayerLyrics } from '@/composables/usePlayerLyrics'
@@ -76,9 +76,6 @@ export function useMediaSession() {
   let lastPosSyncAt = 0
   let lastSyncedPosition = -1
   let lastSyncedDuration = -1
-
-  const canGoPrev = computed(() => playQueue.hasPrevious || !!playQueue.nowPlaying)
-  const canGoNext = computed(() => playQueue.queue.length > 0)
 
   function syncMetadata(force = false) {
     if (videoPlayer.opened) return
@@ -184,27 +181,24 @@ export function useMediaSession() {
       neteasePlayerControl.pause()
     })
 
-    setActionSafe(
-      'previoustrack',
-      canGoPrev.value
-        ? () => {
-            if (playQueue.hasPrevious) {
-              playQueue.skipToPrevious()
-            } else if (playQueue.nowPlaying) {
-              neteasePlayerControl.seekToSec(0)
-            }
-          }
-        : null,
-    )
+    // 音乐播放器始终保持 previoustrack / nexttrack 注册：
+    // 1. 避免队列暂时为空时 Windows SMTC / Edge 将按钮置灰，导致耳机硬件切歌键被系统忽略或转发给其他应用；
+    // 2. 不注册 seekbackward / seekforward，防止与 Edge 桌面端 / 移动端锁屏的上下曲槽位冲突。
+    setActionSafe('previoustrack', () => {
+      if (playQueue.hasPrevious) {
+        playQueue.skipToPrevious()
+      } else if (playQueue.nowPlaying) {
+        neteasePlayerControl.seekToSec(0)
+      }
+    })
 
-    setActionSafe(
-      'nexttrack',
-      canGoNext.value
-        ? () => {
-            playQueue.skipToNext()
-          }
-        : null,
-    )
+    setActionSafe('nexttrack', () => {
+      if (playQueue.queue.length > 0) {
+        playQueue.skipToNext()
+      } else if (playQueue.nowPlaying) {
+        neteasePlayerControl.seekToSec(0)
+      }
+    })
 
     setActionSafe('seekto', (details) => {
       if (typeof details.seekTime !== 'number' || !Number.isFinite(details.seekTime)) return
@@ -212,19 +206,8 @@ export function useMediaSession() {
       syncPositionState(true)
     })
 
-    setActionSafe('seekbackward', (details) => {
-      const offset = details.seekOffset || 10
-      neteasePlayerControl.seekToSec(Math.max(0, playQueue.playbackCurrentSec - offset))
-      syncPositionState(true)
-    })
-
-    setActionSafe('seekforward', (details) => {
-      const offset = details.seekOffset || 10
-      const d = playQueue.playbackDurationSec
-      const next = playQueue.playbackCurrentSec + offset
-      neteasePlayerControl.seekToSec(d > 0 ? Math.min(d, next) : next)
-      syncPositionState(true)
-    })
+    setActionSafe('seekbackward', null)
+    setActionSafe('seekforward', null)
   }
 
   function clearActionHandlers() {
@@ -252,6 +235,10 @@ export function useMediaSession() {
   watch(
     () => [playQueue.nowPlaying?.id, playQueue.isPlaying] as const,
     () => {
+      // Chromium / Edge 在切歌或从暂停恢复播放时会激活/重建 SMTC 会话，
+      // 每次切歌或播放态变化时同步一次 handlers 与 metadata，确保上下曲与耳机按键持续生效。
+      syncActionHandlers()
+      syncMetadata(true)
       syncPlaybackState()
       syncPositionState(true)
     },
@@ -263,14 +250,6 @@ export function useMediaSession() {
     () => {
       syncPositionState(false)
     },
-  )
-
-  watch(
-    () => [canGoPrev.value, canGoNext.value] as const,
-    () => {
-      syncActionHandlers()
-    },
-    { immediate: true },
   )
 
   watch(
